@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NV vs PS — Photo Comparison</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #001235;
+    --bg80:     #213B6D;
+    --blue:     #126CF3;
+    --blue80:   #4189F5;
+    --blue60:   #71A7F8;
+    --blue20:   #D8E7FD;
+    --blue10:   #F5F9FF;
+    --ps:       #E8673C;
+    --white:    #FFFFFF;
+    --text:     #001235;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+
+  body {
+    font-family: var(--font);
+    background: var(--blue10);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  /* ── Scoreboard ── */
+  .scoreboard {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: var(--bg);
+    border-bottom: 3px solid var(--blue);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 40px;
+    flex-wrap: wrap;
+  }
+  .score-item { text-align: center; }
+  .score-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: var(--blue60);
+    margin-bottom: 2px;
+    font-weight: 600;
+  }
+  .score-value {
+    font-size: 26px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .score-value.reviewed { color: var(--white); }
+  .score-value.nv       { color: var(--blue80); }
+  .score-value.ps       { color: var(--ps); }
+  .score-value.tie      { color: var(--blue60); }
+
+  .progress-bar-wrap {
+    width: 200px;
+    height: 5px;
+    background: var(--bg80);
+    border-radius: 3px;
+    overflow: hidden;
+    align-self: center;
+  }
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--blue), var(--blue80));
+    border-radius: 3px;
+    transition: width 0.3s;
+  }
+
+  /* ── Nav bar ── */
+  .nav-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--white);
+    border-bottom: 1px solid var(--blue20);
+    flex-wrap: wrap;
+  }
+
+  button { font-family: var(--font); cursor: pointer; }
+
+  .btn {
+    background: var(--blue10);
+    color: var(--bg80);
+    border: 1px solid var(--blue20);
+    padding: 7px 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover:not(:disabled) { background: var(--blue20); border-color: var(--blue60); }
+  .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .btn-primary { background: var(--blue); color: var(--white); border-color: var(--blue); }
+  .btn-primary:hover:not(:disabled) { background: var(--blue80); border-color: var(--blue80); }
+
+  .nav-info {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--bg80);
+    min-width: 160px;
+    text-align: center;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 10px;
+    margin-left: 5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .badge.android { background: var(--blue20); color: #3947BC; }
+  .badge.iphone  { background: var(--bg80); color: var(--blue20); }
+
+  /* ── Device filter ── */
+  .device-filter { display: flex; }
+  .device-filter .btn {
+    border-radius: 0;
+    border-left: none;
+    padding: 7px 16px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .device-filter .btn:first-child { border-radius: 8px 0 0 8px; border-left: 1px solid var(--blue20); }
+  .device-filter .btn:last-child  { border-radius: 0 8px 8px 0; }
+  .device-filter .btn.active { background: var(--blue); border-color: var(--blue); color: var(--white); }
+  .device-filter .btn.active:hover { background: var(--blue80); border-color: var(--blue80); }
+
+  /* ── Thumbnail strip ── */
+  .thumb-strip {
+    display: flex;
+    gap: 4px;
+    padding: 8px 12px;
+    overflow-x: auto;
+    background: var(--white);
+    border-bottom: 1px solid var(--blue20);
+  }
+  .thumb-strip::-webkit-scrollbar { height: 4px; }
+  .thumb-strip::-webkit-scrollbar-thumb { background: var(--blue20); border-radius: 2px; }
+
+  .thumb {
+    flex-shrink: 0;
+    width: 48px;
+    height: 36px;
+    border-radius: 5px;
+    overflow: hidden;
+    cursor: pointer;
+    border: 2px solid transparent;
+    opacity: 0.4;
+    transition: opacity 0.15s, border-color 0.15s;
+  }
+  .thumb:hover       { opacity: 0.7; }
+  .thumb.active      { border-color: var(--blue); opacity: 1; }
+  .thumb.done        { border-color: var(--blue80); opacity: 0.65; }
+  .thumb.done.active { opacity: 1; }
+  .thumb img         { width: 100%; height: 100%; object-fit: cover; }
+
+  /* ── Comparison grid ── */
+  .comparison {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 12px;
+    padding: 14px;
+    max-width: 1800px;
+    margin: 0 auto;
+  }
+
+  .panel {
+    position: relative;
+    background: var(--white);
+    border-radius: 10px;
+    overflow: hidden;
+    border: 2px solid var(--blue20);
+    box-shadow: 0 1px 3px rgba(0,18,53,0.06);
+    transition: border-color 0.2s;
+  }
+  .panel:hover { border-color: var(--blue60); }
+  .panel.voted-winner { border-color: var(--blue); }
+
+  .panel-header {
+    padding: 9px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    text-align: center;
+  }
+  .panel.ref .panel-header { background: var(--blue10); color: var(--bg80); }
+  .panel.nv  .panel-header { background: var(--bg);     color: var(--blue60); }
+  .panel.ps  .panel-header { background: #2A1610;       color: var(--ps); }
+
+  .winner-badge {
+    display: none;
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    background: var(--blue);
+    color: var(--white);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 5px;
+    z-index: 5;
+  }
+  .panel.voted-winner .winner-badge { display: block; }
+
+  .photo-wrap {
+    width: 100%;
+    aspect-ratio: 4/3;
+    overflow: hidden;
+    cursor: zoom-in;
+    background: var(--blue10);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .photo-wrap img { width: 100%; height: 100%; object-fit: contain; }
+  .placeholder { color: var(--blue20); font-size: 13px; font-style: italic; }
+
+  /* ── Vote buttons ── */
+  .vote-section {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    padding: 18px 16px;
+    flex-wrap: wrap;
+  }
+  .vote-btn {
+    padding: 11px 32px;
+    border: 2px solid;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    font-family: var(--font);
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+    min-width: 190px;
+  }
+  .vote-btn.nv { background: transparent; border-color: var(--blue); color: var(--blue); }
+  .vote-btn.nv:hover, .vote-btn.nv.selected {
+    background: var(--blue); color: var(--white);
+    box-shadow: 0 4px 12px rgba(18,108,243,0.3);
+  }
+  .vote-btn.ps { background: transparent; border-color: var(--ps); color: var(--ps); }
+  .vote-btn.ps:hover, .vote-btn.ps.selected {
+    background: var(--ps); color: var(--white);
+    box-shadow: 0 4px 12px rgba(232,103,60,0.3);
+  }
+  .vote-btn.tie {
+    background: transparent; border-color: var(--blue20); color: var(--bg80);
+    min-width: 110px; font-size: 13px;
+  }
+  .vote-btn.tie:hover, .vote-btn.tie.selected {
+    background: var(--bg80); color: var(--white); border-color: var(--bg80);
+  }
+  .vote-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  /* ── Footer ── */
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    padding: 10px 16px 24px;
+    flex-wrap: wrap;
+  }
+  .kbd-hint { font-size: 11px; color: var(--blue60); }
+  kbd {
+    background: var(--white);
+    border: 1px solid var(--blue20);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 10px;
+    font-family: var(--font);
+    font-weight: 700;
+    color: var(--bg80);
+  }
+
+  /* ── Zoom overlay ── */
+  .zoom-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,18,53,0.96);
+    z-index: 300;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .zoom-overlay.open { display: flex; }
+  .zoom-img { max-width: 95vw; max-height: 88vh; object-fit: contain; cursor: zoom-out; }
+  .zoom-bar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    background: rgba(0,18,53,0.85);
+  }
+  .zoom-label {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding: 5px 16px;
+    border-radius: 6px;
+  }
+  .zoom-label.ref { background: var(--bg80); color: var(--blue20); }
+  .zoom-label.nv  { background: var(--blue); color: var(--white); }
+  .zoom-label.ps  { background: var(--ps);   color: var(--white); }
+  .zoom-nav { display: flex; gap: 8px; }
+  .zoom-nav .btn { background: rgba(255,255,255,0.1); color: var(--white); border-color: rgba(255,255,255,0.2); }
+  .zoom-nav .btn:hover { background: rgba(255,255,255,0.2); }
+  .zoom-hint { position: fixed; bottom: 16px; font-size: 11px; color: var(--blue60); }
+
+  /* ── Empty state ── */
+  .state-msg {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 50vh;
+    font-size: 16px;
+    color: var(--blue60);
+  }
+</style>
+</head>
+<body>
+
+<!-- Scoreboard -->
+<div class="scoreboard">
+  <div class="score-item">
+    <div class="score-label">Reviewed</div>
+    <div class="score-value reviewed" id="score-reviewed">0 / 0</div>
+  </div>
+  <div class="progress-bar-wrap">
+    <div class="progress-bar" id="progress-bar" style="width:0%"></div>
+  </div>
+  <div class="score-item">
+    <div class="score-label">Nodalview Wins</div>
+    <div class="score-value nv" id="score-nv">0</div>
+  </div>
+  <div class="score-item">
+    <div class="score-label">Propershot Wins</div>
+    <div class="score-value ps" id="score-ps">0</div>
+  </div>
+  <div class="score-item">
+    <div class="score-label">Tie</div>
+    <div class="score-value tie" id="score-tie">0</div>
+  </div>
+</div>
+
+<!-- Nav bar -->
+<div class="nav-bar">
+  <div class="device-filter">
+    <button class="btn active" data-filter="all"     onclick="setFilter('all')">All</button>
+    <button class="btn"        data-filter="android" onclick="setFilter('android')">Android</button>
+    <button class="btn"        data-filter="iphone"  onclick="setFilter('iphone')">iPhone</button>
+  </div>
+  <button class="btn" id="btn-prev" onclick="navigate(-1)">&larr; Prev</button>
+  <button class="btn btn-primary" id="btn-jump" onclick="jumpUnreviewed()">Next Unreviewed</button>
+  <span class="nav-info" id="nav-info">Loading…</span>
+  <button class="btn" id="btn-next" onclick="navigate(1)">Next &rarr;</button>
+</div>
+
+<!-- Thumbnail strip -->
+<div class="thumb-strip" id="thumb-strip"></div>
+
+<!-- Comparison panels -->
+<div class="comparison" id="comparison">
+  <div class="state-msg">Loading photos…</div>
+</div>
+
+<!-- Vote buttons -->
+<div class="vote-section" id="vote-section" style="display:none">
+  <button class="vote-btn nv"  id="vote-nv"  onclick="vote('nv')">Nodalview is better</button>
+  <button class="vote-btn tie" id="vote-tie" onclick="vote('tie')">Tie</button>
+  <button class="vote-btn ps"  id="vote-ps"  onclick="vote('ps')">Propershot is better</button>
+</div>
+
+<!-- Footer -->
+<div class="footer">
+  <div class="kbd-hint">
+    <kbd>&uarr;</kbd> Prev &nbsp;
+    <kbd>&darr;</kbd> Next &nbsp;
+    <kbd>1</kbd> Nodalview &nbsp;
+    <kbd>2</kbd> Tie &nbsp;
+    <kbd>3</kbd> Propershot &nbsp;
+    <kbd>U</kbd> Jump unreviewed &nbsp;
+    <kbd>Space</kbd> Zoom
+  </div>
+  <button class="btn" onclick="exportCSV()">Export CSV</button>
+</div>
+
+<!-- Zoom overlay -->
+<div class="zoom-overlay" id="zoom-overlay">
+  <div class="zoom-bar">
+    <div class="zoom-nav">
+      <button class="btn" onclick="event.stopPropagation(); cycleZoom(-1)">&larr;</button>
+      <button class="btn" onclick="event.stopPropagation(); cycleZoom(1)">&rarr;</button>
+    </div>
+    <span class="zoom-label" id="zoom-label"></span>
+    <button class="btn" onclick="closeZoom()">&#x2715; Close</button>
+  </div>
+  <img class="zoom-img" id="zoom-img" src="" alt="" onclick="closeZoom()">
+  <div class="zoom-hint"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> switch version &nbsp;&middot;&nbsp; <kbd>Esc</kbd> or click to close</div>
+</div>
+
+<script>
+// ── Static photo data (no server needed) ──────────────
+const allPhotos = [
+  {"id":"android_00001","device":"android","label":"Android #1","ref":"android_reference_brackets/01.jpg","nv":"test_nv_android/test_nv_android_00001.jpg","ps":"test_ps_android/test_ps_android_00001.jpg"},
+  {"id":"android_00002","device":"android","label":"Android #2","ref":"android_reference_brackets/02.jpg","nv":"test_nv_android/test_nv_android_00002.jpg","ps":"test_ps_android/test_ps_android_00002.jpg"},
+  {"id":"android_00003","device":"android","label":"Android #3","ref":"android_reference_brackets/03.jpg","nv":"test_nv_android/test_nv_android_00003.jpg","ps":"test_ps_android/test_ps_android_00003.jpg"},
+  {"id":"android_00004","device":"android","label":"Android #4","ref":"android_reference_brackets/04.jpg","nv":"test_nv_android/test_nv_android_00004.jpg","ps":"test_ps_android/test_ps_android_00004.jpg"},
+  {"id":"android_00007","device":"android","label":"Android #7","ref":"android_reference_brackets/07.jpg","nv":"test_nv_android/test_nv_android_00007.jpg","ps":"test_ps_android/test_ps_android_00007.jpg"},
+  {"id":"android_00010","device":"android","label":"Android #10","ref":"android_reference_brackets/10.jpg","nv":"test_nv_android/test_nv_android_00010.jpg","ps":"test_ps_android/test_ps_android_00010.jpg"},
+  {"id":"android_00011","device":"android","label":"Android #11","ref":"android_reference_brackets/11.jpg","nv":"test_nv_android/test_nv_android_00011.jpg","ps":"test_ps_android/test_ps_android_00011.jpg"},
+  {"id":"android_00012","device":"android","label":"Android #12","ref":"android_reference_brackets/12.jpg","nv":"test_nv_android/test_nv_android_00012.jpg","ps":"test_ps_android/test_ps_android_00012.jpg"},
+  {"id":"android_00013","device":"android","label":"Android #13","ref":"android_reference_brackets/13.jpg","nv":"test_nv_android/test_nv_android_00013.jpg","ps":"test_ps_android/test_ps_android_00013.jpg"},
+  {"id":"android_00015","device":"android","label":"Android #15","ref":"android_reference_brackets/15.jpg","nv":"test_nv_android/test_nv_android_00015.jpg","ps":"test_ps_android/test_ps_android_00015.jpg"},
+  {"id":"android_00018","device":"android","label":"Android #18","ref":"android_reference_brackets/18.jpg","nv":"test_nv_android/test_nv_android_00018.jpg","ps":"test_ps_android/test_ps_android_00018.jpg"},
+  {"id":"android_00020","device":"android","label":"Android #20","ref":"android_reference_brackets/20.jpg","nv":"test_nv_android/test_nv_android_00020.jpg","ps":"test_ps_android/test_ps_android_00020.jpg"},
+  {"id":"android_00021","device":"android","label":"Android #21","ref":"android_reference_brackets/21.jpg","nv":"test_nv_android/test_nv_android_00021.jpg","ps":"test_ps_android/test_ps_android_00021.jpg"},
+  {"id":"android_00022","device":"android","label":"Android #22","ref":"android_reference_brackets/22.jpg","nv":"test_nv_android/test_nv_android_00022.jpg","ps":"test_ps_android/test_ps_android_00022.jpg"},
+  {"id":"android_00026","device":"android","label":"Android #26","ref":"android_reference_brackets/26.jpg","nv":"test_nv_android/test_nv_android_00026.jpg","ps":"test_ps_android/test_ps_android_00026.jpg"},
+  {"id":"android_00027","device":"android","label":"Android #27","ref":"android_reference_brackets/27.jpg","nv":"test_nv_android/test_nv_android_00027.jpg","ps":"test_ps_android/test_ps_android_00027.jpg"},
+  {"id":"android_00030","device":"android","label":"Android #30","ref":"android_reference_brackets/30.jpg","nv":"test_nv_android/test_nv_android_00030.jpg","ps":"test_ps_android/test_ps_android_00030.jpg"},
+  {"id":"android_00032","device":"android","label":"Android #32","ref":"android_reference_brackets/32.jpg","nv":"test_nv_android/test_nv_android_00032.jpg","ps":"test_ps_android/test_ps_android_00032.jpg"},
+  {"id":"android_00036","device":"android","label":"Android #36","ref":"android_reference_brackets/36.jpg","nv":"test_nv_android/test_nv_android_00036.jpg","ps":"test_ps_android/test_ps_android_00036.jpg"},
+  {"id":"android_00037","device":"android","label":"Android #37","ref":"android_reference_brackets/37.jpg","nv":"test_nv_android/test_nv_android_00037.jpg","ps":"test_ps_android/test_ps_android_00037.jpg"},
+  {"id":"android_00041","device":"android","label":"Android #41","ref":"android_reference_brackets/41.jpg","nv":"test_nv_android/test_nv_android_00041.jpg","ps":"test_ps_android/test_ps_android_00041.jpg"},
+  {"id":"android_00042","device":"android","label":"Android #42","ref":"android_reference_brackets/42.jpg","nv":"test_nv_android/test_nv_android_00042.jpg","ps":"test_ps_android/test_ps_android_00042.jpg"},
+  {"id":"android_00045","device":"android","label":"Android #45","ref":"android_reference_brackets/45.jpg","nv":"test_nv_android/test_nv_android_00045.jpg","ps":"test_ps_android/test_ps_android_00045.jpg"},
+  {"id":"android_00047","device":"android","label":"Android #47","ref":"android_reference_brackets/47.jpg","nv":"test_nv_android/test_nv_android_00047.jpg","ps":"test_ps_android/test_ps_android_00047.jpg"},
+  {"id":"android_00050","device":"android","label":"Android #50","ref":"android_reference_brackets/50.jpg","nv":"test_nv_android/test_nv_android_00050.jpg","ps":"test_ps_android/test_ps_android_00050.jpg"},
+  {"id":"android_00101","device":"android","label":"Android #51","ref":"android_reference_brackets/51.jpg","nv":"test_nv_android/test_nv_android_00101.jpg","ps":"test_ps_android/test_ps_android_00101.jpg"},
+  {"id":"android_00102","device":"android","label":"Android #52","ref":"android_reference_brackets/52.jpg","nv":"test_nv_android/test_nv_android_00102.jpg","ps":"test_ps_android/test_ps_android_00102.jpg"},
+  {"id":"android_00104","device":"android","label":"Android #54","ref":"android_reference_brackets/54.jpg","nv":"test_nv_android/test_nv_android_00104.jpg","ps":"test_ps_android/test_ps_android_00104.jpg"},
+  {"id":"android_00106","device":"android","label":"Android #56","ref":"android_reference_brackets/56.jpg","nv":"test_nv_android/test_nv_android_00106.jpg","ps":"test_ps_android/test_ps_android_00106.jpg"},
+  {"id":"android_00107","device":"android","label":"Android #57","ref":"android_reference_brackets/57.jpg","nv":"test_nv_android/test_nv_android_00107.jpg","ps":"test_ps_android/test_ps_android_00107.jpg"},
+  {"id":"android_00110","device":"android","label":"Android #60","ref":"android_reference_brackets/60.jpg","nv":"test_nv_android/test_nv_android_00110.jpg","ps":"test_ps_android/test_ps_android_00110.jpg"},
+  {"id":"android_00113","device":"android","label":"Android #63","ref":"android_reference_brackets/63.jpg","nv":"test_nv_android/test_nv_android_00113.jpg","ps":"test_ps_android/test_ps_android_00113.jpg"},
+  {"id":"android_00115","device":"android","label":"Android #65","ref":"android_reference_brackets/65.jpg","nv":"test_nv_android/test_nv_android_00115.jpg","ps":"test_ps_android/test_ps_android_00115.jpg"},
+  {"id":"android_00116","device":"android","label":"Android #66","ref":"android_reference_brackets/66.jpg","nv":"test_nv_android/test_nv_android_00116.jpg","ps":"test_ps_android/test_ps_android_00116.jpg"},
+  {"id":"android_00117","device":"android","label":"Android #67","ref":"android_reference_brackets/67.jpg","nv":"test_nv_android/test_nv_android_00117.jpg","ps":"test_ps_android/test_ps_android_00117.jpg"},
+  {"id":"android_00118","device":"android","label":"Android #68","ref":"android_reference_brackets/68.jpg","nv":"test_nv_android/test_nv_android_00118.jpg","ps":"test_ps_android/test_ps_android_00118.jpg"},
+  {"id":"android_00119","device":"android","label":"Android #69","ref":"android_reference_brackets/69.jpg","nv":"test_nv_android/test_nv_android_00119.jpg","ps":"test_ps_android/test_ps_android_00119.jpg"},
+  {"id":"android_00122","device":"android","label":"Android #72","ref":"android_reference_brackets/72.jpg","nv":"test_nv_android/test_nv_android_00122.jpg","ps":"test_ps_android/test_ps_android_00122.jpg"},
+  {"id":"android_00124","device":"android","label":"Android #74","ref":"android_reference_brackets/74.jpg","nv":"test_nv_android/test_nv_android_00124.jpg","ps":"test_ps_android/test_ps_android_00124.jpg"},
+  {"id":"android_00127","device":"android","label":"Android #77","ref":"android_reference_brackets/77.jpg","nv":"test_nv_android/test_nv_android_00127.jpg","ps":"test_ps_android/test_ps_android_00127.jpg"},
+  {"id":"android_00128","device":"android","label":"Android #78","ref":"android_reference_brackets/78.jpg","nv":"test_nv_android/test_nv_android_00128.jpg","ps":"test_ps_android/test_ps_android_00128.jpg"},
+  {"id":"android_00129","device":"android","label":"Android #79","ref":"android_reference_brackets/79.jpg","nv":"test_nv_android/test_nv_android_00129.jpg","ps":"test_ps_android/test_ps_android_00129.jpg"},
+  {"id":"android_00131","device":"android","label":"Android #81","ref":"android_reference_brackets/81.jpg","nv":"test_nv_android/test_nv_android_00131.jpg","ps":"test_ps_android/test_ps_android_00131.jpg"},
+  {"id":"android_00132","device":"android","label":"Android #82","ref":"android_reference_brackets/82.jpg","nv":"test_nv_android/test_nv_android_00132.jpg","ps":"test_ps_android/test_ps_android_00132.jpg"},
+  {"id":"android_00133","device":"android","label":"Android #83","ref":"android_reference_brackets/83.jpg","nv":"test_nv_android/test_nv_android_00133.jpg","ps":"test_ps_android/test_ps_android_00133.jpg"},
+  {"id":"android_00135","device":"android","label":"Android #85","ref":"android_reference_brackets/85.jpg","nv":"test_nv_android/test_nv_android_00135.jpg","ps":"test_ps_android/test_ps_android_00135.jpg"},
+  {"id":"android_00136","device":"android","label":"Android #86","ref":"android_reference_brackets/86.jpg","nv":"test_nv_android/test_nv_android_00136.jpg","ps":"test_ps_android/test_ps_android_00136.jpg"},
+  {"id":"android_00138","device":"android","label":"Android #88","ref":"android_reference_brackets/88.jpg","nv":"test_nv_android/test_nv_android_00138.jpg","ps":"test_ps_android/test_ps_android_00138.jpg"},
+  {"id":"android_00139","device":"android","label":"Android #89","ref":"android_reference_brackets/89.jpg","nv":"test_nv_android/test_nv_android_00139.jpg","ps":"test_ps_android/test_ps_android_00139.jpg"},
+  {"id":"android_00140","device":"android","label":"Android #90","ref":"android_reference_brackets/90.jpg","nv":"test_nv_android/test_nv_android_00140.jpg","ps":"test_ps_android/test_ps_android_00140.jpg"},
+  {"id":"android_00141","device":"android","label":"Android #91","ref":"android_reference_brackets/91.jpg","nv":"test_nv_android/test_nv_android_00141.jpg","ps":"test_ps_android/test_ps_android_00141.jpg"},
+  {"id":"android_00142","device":"android","label":"Android #92","ref":"android_reference_brackets/92.jpg","nv":"test_nv_android/test_nv_android_00142.jpg","ps":"test_ps_android/test_ps_android_00142.jpg"},
+  {"id":"android_00143","device":"android","label":"Android #93","ref":"android_reference_brackets/93.jpg","nv":"test_nv_android/test_nv_android_00143.jpg","ps":"test_ps_android/test_ps_android_00143.jpg"},
+  {"id":"android_00145","device":"android","label":"Android #95","ref":"android_reference_brackets/95.jpg","nv":"test_nv_android/test_nv_android_00145.jpg","ps":"test_ps_android/test_ps_android_00145.jpg"},
+  {"id":"android_00147","device":"android","label":"Android #97","ref":"android_reference_brackets/97.jpg","nv":"test_nv_android/test_nv_android_00147.jpg","ps":"test_ps_android/test_ps_android_00147.jpg"},
+  {"id":"android_00148","device":"android","label":"Android #98","ref":"android_reference_brackets/98.jpg","nv":"test_nv_android/test_nv_android_00148.jpg","ps":"test_ps_android/test_ps_android_00148.jpg"},
+  {"id":"android_00149","device":"android","label":"Android #99","ref":"android_reference_brackets/99.jpg","nv":"test_nv_android/test_nv_android_00149.jpg","ps":"test_ps_android/test_ps_android_00149.jpg"},
+  {"id":"android_00150","device":"android","label":"Android #100","ref":"android_reference_brackets/100.jpg","nv":"test_nv_android/test_nv_android_00150.jpg","ps":"test_ps_android/test_ps_android_00150.jpg"},
+  {"id":"iphone_00037","device":"iphone","label":"iPhone #37","ref":"iphone_reference_brackets/37.jpg","nv":"test_nv_iphone/test_nv_iphone_00037.jpg","ps":"test_ps_iphone/test_ps_iphone_00037.jpg"},
+  {"id":"iphone_00043","device":"iphone","label":"iPhone #43","ref":"iphone_reference_brackets/43.jpg","nv":"test_nv_iphone/test_nv_iphone_00043.jpg","ps":"test_ps_iphone/test_ps_iphone_00043.jpg"},
+  {"id":"iphone_00048","device":"iphone","label":"iPhone #48","ref":"iphone_reference_brackets/48.jpg","nv":"test_nv_iphone/test_nv_iphone_00048.jpg","ps":"test_ps_iphone/test_ps_iphone_00048.jpg"},
+  {"id":"iphone_00105","device":"iphone","label":"iPhone #55","ref":"iphone_reference_brackets/55.jpg","nv":"test_nv_iphone/test_nv_iphone_00105.jpg","ps":"test_ps_iphone/test_ps_iphone_00105.jpg"},
+  {"id":"iphone_00106","device":"iphone","label":"iPhone #56","ref":"iphone_reference_brackets/56.jpg","nv":"test_nv_iphone/test_nv_iphone_00106.jpg","ps":"test_ps_iphone/test_ps_iphone_00106.jpg"},
+  {"id":"iphone_00107","device":"iphone","label":"iPhone #57","ref":"iphone_reference_brackets/57.jpg","nv":"test_nv_iphone/test_nv_iphone_00107.jpg","ps":"test_ps_iphone/test_ps_iphone_00107.jpg"},
+  {"id":"iphone_00114","device":"iphone","label":"iPhone #64","ref":"iphone_reference_brackets/64.jpg","nv":null,"ps":"test_ps_iphone/test_ps_iphone_00114.jpg"},
+  {"id":"iphone_00119","device":"iphone","label":"iPhone #69","ref":"iphone_reference_brackets/69.jpg","nv":"test_nv_iphone/test_nv_iphone_00119.jpg","ps":"test_ps_iphone/test_ps_iphone_00119.jpg"},
+  {"id":"iphone_00120","device":"iphone","label":"iPhone #70","ref":"iphone_reference_brackets/70.jpg","nv":"test_nv_iphone/test_nv_iphone_00120.jpg","ps":"test_ps_iphone/test_ps_iphone_00120.jpg"},
+  {"id":"iphone_00121","device":"iphone","label":"iPhone #71","ref":"iphone_reference_brackets/71.jpg","nv":"test_nv_iphone/test_nv_iphone_00121.jpg","ps":"test_ps_iphone/test_ps_iphone_00121.jpg"},
+  {"id":"iphone_00123","device":"iphone","label":"iPhone #73","ref":"iphone_reference_brackets/73.jpg","nv":"test_nv_iphone/test_nv_iphone_00123.jpg","ps":"test_ps_iphone/test_ps_iphone_00123.jpg"},
+  {"id":"iphone_00124","device":"iphone","label":"iPhone #74","ref":"iphone_reference_brackets/74.jpg","nv":"test_nv_iphone/test_nv_iphone_00124.jpg","ps":"test_ps_iphone/test_ps_iphone_00124.jpg"},
+  {"id":"iphone_00125","device":"iphone","label":"iPhone #75","ref":"iphone_reference_brackets/75.jpg","nv":"test_nv_iphone/test_nv_iphone_00125.jpg","ps":"test_ps_iphone/test_ps_iphone_00125.jpg"},
+  {"id":"iphone_00126","device":"iphone","label":"iPhone #76","ref":"iphone_reference_brackets/76.jpg","nv":"test_nv_iphone/test_nv_iphone_00126.jpg","ps":"test_ps_iphone/test_ps_iphone_00126.jpg"},
+  {"id":"iphone_00129","device":"iphone","label":"iPhone #79","ref":"iphone_reference_brackets/79.jpg","nv":"test_nv_iphone/test_nv_iphone_00129.jpg","ps":"test_ps_iphone/test_ps_iphone_00129.jpg"},
+  {"id":"iphone_00133","device":"iphone","label":"iPhone #83","ref":"iphone_reference_brackets/83.jpg","nv":"test_nv_iphone/test_nv_iphone_00133.jpg","ps":"test_ps_iphone/test_ps_iphone_00133.jpg"},
+  {"id":"iphone_00136","device":"iphone","label":"iPhone #86","ref":"iphone_reference_brackets/86.jpg","nv":"test_nv_iphone/test_nv_iphone_00136.jpg","ps":"test_ps_iphone/test_ps_iphone_00136.jpg"},
+  {"id":"iphone_00141","device":"iphone","label":"iPhone #91","ref":"iphone_reference_brackets/91.jpg","nv":"test_nv_iphone/test_nv_iphone_00141.jpg","ps":"test_ps_iphone/test_ps_iphone_00141.jpg"},
+  {"id":"iphone_00142","device":"iphone","label":"iPhone #92","ref":"iphone_reference_brackets/92.jpg","nv":"test_nv_iphone/test_nv_iphone_00142.jpg","ps":"test_ps_iphone/test_ps_iphone_00142.jpg"},
+  {"id":"iphone_00144","device":"iphone","label":"iPhone #94","ref":"iphone_reference_brackets/94.jpg","nv":"test_nv_iphone/test_nv_iphone_00144.jpg","ps":"test_ps_iphone/test_ps_iphone_00144.jpg"},
+  {"id":"iphone_00145","device":"iphone","label":"iPhone #95","ref":"iphone_reference_brackets/95.jpg","nv":"test_nv_iphone/test_nv_iphone_00145.jpg","ps":"test_ps_iphone/test_ps_iphone_00145.jpg"},
+  {"id":"iphone_00147","device":"iphone","label":"iPhone #97","ref":"iphone_reference_brackets/97.jpg","nv":"test_nv_iphone/test_nv_iphone_00147.jpg","ps":"test_ps_iphone/test_ps_iphone_00147.jpg"},
+  {"id":"iphone_00149","device":"iphone","label":"iPhone #99","ref":"iphone_reference_brackets/99.jpg","nv":"test_nv_iphone/test_nv_iphone_00149.jpg","ps":"test_ps_iphone/test_ps_iphone_00149.jpg"}
+];
+
+// ── State ──────────────────────────────────────────────
+let photos  = [];
+let idx     = 0;
+let filter  = 'all';
+let zoomOpen = false;
+let zoomIdx  = 0;
+
+const STORE = 'nv_vs_ps_votes';
+let votes = {};
+try { votes = JSON.parse(localStorage.getItem(STORE) || '{}'); } catch(e) {}
+const save = () => localStorage.setItem(STORE, JSON.stringify(votes));
+
+// ── Boot ───────────────────────────────────────────────
+function init() {
+  if (!allPhotos.length) {
+    document.getElementById('comparison').innerHTML =
+      '<div class="state-msg">No photo sets found.</div>';
+    return;
+  }
+  applyFilter();
+}
+
+// ── Filter ─────────────────────────────────────────────
+function setFilter(f) {
+  filter = f;
+  document.querySelectorAll('.device-filter .btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.filter === f));
+  applyFilter();
+}
+
+function applyFilter() {
+  photos = filter === 'all' ? allPhotos : allPhotos.filter(p => p.device === filter);
+  idx = 0;
+  buildThumbs();
+  photos.length ? render() : showEmpty();
+  updateScore();
+}
+
+function showEmpty() {
+  document.getElementById('comparison').innerHTML =
+    '<div class="state-msg">No photos for this filter.</div>';
+  document.getElementById('vote-section').style.display = 'none';
+}
+
+// ── Thumbnails ─────────────────────────────────────────
+function buildThumbs() {
+  const strip = document.getElementById('thumb-strip');
+  strip.innerHTML = '';
+  photos.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'thumb';
+    d.onclick = () => { idx = i; render(); };
+    const img = document.createElement('img');
+    img.src = p.ref;
+    img.loading = 'lazy';
+    d.appendChild(img);
+    strip.appendChild(d);
+  });
+}
+
+function updateThumbs() {
+  document.querySelectorAll('.thumb').forEach((t, i) => {
+    t.classList.toggle('active', i === idx);
+    t.classList.toggle('done', !!votes[photos[i].id]);
+  });
+  const active = document.querySelector('.thumb.active');
+  if (active) active.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+}
+
+// ── Render ─────────────────────────────────────────────
+function render() {
+  const p = photos[idx];
+  const v = votes[p.id];
+
+  document.getElementById('comparison').innerHTML = `
+    <div class="panel ref">
+      <div class="panel-header">Original</div>
+      <div class="photo-wrap" onclick="openZoom('ref')">
+        <img src="${p.ref}" loading="eager" alt="Original">
+      </div>
+    </div>
+    <div class="panel nv ${v === 'nv' ? 'voted-winner' : ''}">
+      <div class="winner-badge">Winner</div>
+      <div class="panel-header">Nodalview</div>
+      <div class="photo-wrap" ${p.nv ? `onclick="openZoom('nv')"` : ''}>
+        ${p.nv ? `<img src="${p.nv}" loading="eager" alt="Nodalview">` : '<span class="placeholder">Not available</span>'}
+      </div>
+    </div>
+    <div class="panel ps ${v === 'ps' ? 'voted-winner' : ''}">
+      <div class="winner-badge">Winner</div>
+      <div class="panel-header">Propershot</div>
+      <div class="photo-wrap" onclick="openZoom('ps')">
+        <img src="${p.ps}" loading="eager" alt="Propershot">
+      </div>
+    </div>
+  `;
+
+  document.getElementById('nav-info').innerHTML =
+    `${p.label} <span class="badge ${p.device}">${p.device}</span> — ${idx + 1} / ${photos.length}`;
+
+  document.getElementById('btn-prev').disabled = idx === 0;
+  document.getElementById('btn-next').disabled = idx === photos.length - 1;
+
+  const voteSection = document.getElementById('vote-section');
+  voteSection.style.display = 'flex';
+
+  const hasNv = !!p.nv;
+  document.getElementById('vote-nv').classList.toggle('selected', v === 'nv');
+  document.getElementById('vote-tie').classList.toggle('selected', v === 'tie');
+  document.getElementById('vote-ps').classList.toggle('selected', v === 'ps');
+  document.getElementById('vote-nv').disabled  = !hasNv;
+  document.getElementById('vote-tie').disabled = !hasNv;
+
+  updateThumbs();
+}
+
+// ── Navigation ─────────────────────────────────────────
+function navigate(d) {
+  const n = idx + d;
+  if (n >= 0 && n < photos.length) { idx = n; render(); }
+}
+
+function jumpUnreviewed() {
+  for (let i = idx + 1; i < photos.length; i++) {
+    if (!votes[photos[i].id]) { idx = i; render(); return; }
+  }
+  for (let i = 0; i < idx; i++) {
+    if (!votes[photos[i].id]) { idx = i; render(); return; }
+  }
+}
+
+// ── Voting ─────────────────────────────────────────────
+function vote(choice) {
+  const p = photos[idx];
+  if ((choice === 'nv' || choice === 'tie') && !p.nv) return;
+  votes[p.id] = choice;
+  save();
+  updateScore();
+  render();
+  setTimeout(() => {
+    for (let i = idx + 1; i < photos.length; i++) {
+      if (!votes[photos[i].id]) { idx = i; render(); return; }
+    }
+    if (idx < photos.length - 1) navigate(1);
+  }, 250);
+}
+
+// ── Scoreboard ─────────────────────────────────────────
+function updateScore() {
+  let reviewed = 0, nv = 0, ps = 0, tie = 0;
+  for (const p of photos) {
+    const v = votes[p.id];
+    if (!v) continue;
+    reviewed++;
+    if (v === 'nv') nv++;
+    else if (v === 'ps') ps++;
+    else tie++;
+  }
+  document.getElementById('score-reviewed').textContent = `${reviewed} / ${photos.length}`;
+  document.getElementById('score-nv').textContent  = nv;
+  document.getElementById('score-ps').textContent  = ps;
+  document.getElementById('score-tie').textContent = tie;
+  document.getElementById('progress-bar').style.width =
+    photos.length ? `${(reviewed / photos.length) * 100}%` : '0%';
+}
+
+// ── Zoom ───────────────────────────────────────────────
+function zoomVersions() {
+  const p = photos[idx];
+  const v = [{ src: p.ref, type: 'ref', label: 'Original' }];
+  if (p.nv) v.push({ src: p.nv, type: 'nv', label: 'Nodalview' });
+  v.push({ src: p.ps, type: 'ps', label: 'Propershot' });
+  return v;
+}
+
+function openZoom(type) {
+  const versions = zoomVersions();
+  zoomIdx = versions.findIndex(v => v.type === type);
+  if (zoomIdx < 0) zoomIdx = 0;
+  showZoom(versions[zoomIdx]);
+  zoomOpen = true;
+  document.getElementById('zoom-overlay').classList.add('open');
+}
+
+function showZoom(v) {
+  document.getElementById('zoom-img').src = v.src;
+  const lbl = document.getElementById('zoom-label');
+  lbl.textContent = v.label;
+  lbl.className = 'zoom-label ' + v.type;
+}
+
+function cycleZoom(d) {
+  const v = zoomVersions();
+  zoomIdx = (zoomIdx + d + v.length) % v.length;
+  showZoom(v[zoomIdx]);
+}
+
+function closeZoom() {
+  zoomOpen = false;
+  document.getElementById('zoom-overlay').classList.remove('open');
+}
+
+// ── CSV Export ─────────────────────────────────────────
+function exportCSV() {
+  let csv = 'Photo ID,Device,Label,Vote\n';
+  for (const p of photos) {
+    csv += `${p.id},${p.device},${p.label},${votes[p.id] || 'not reviewed'}\n`;
+  }
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })),
+    download: `nv_vs_ps_${new Date().toISOString().slice(0,10)}.csv`
+  });
+  a.click();
+}
+
+// ── Keyboard ───────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+
+  if (zoomOpen) {
+    if (e.key === 'ArrowLeft')  { e.preventDefault(); cycleZoom(-1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); cycleZoom(1); }
+    if (e.key === 'Escape')     closeZoom();
+    return;
+  }
+
+  if (e.key === 'ArrowUp')         { e.preventDefault(); navigate(-1); }
+  else if (e.key === 'ArrowDown')  { e.preventDefault(); navigate(1); }
+  else if (e.key === '1')          vote('nv');
+  else if (e.key === '2')          vote('tie');
+  else if (e.key === '3')          vote('ps');
+  else if (e.key === ' ')          { e.preventDefault(); openZoom('ref'); }
+  else if (e.key === 'u' || e.key === 'U') jumpUnreviewed();
+  else if (e.key === 'Escape')     closeZoom();
+});
+
+init();
+</script>
+</body>
+</html>

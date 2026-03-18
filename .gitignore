@@ -1,0 +1,5 @@
+server.py
+.claude/
+.DS_Store
+*.zip
+__pycache__/
